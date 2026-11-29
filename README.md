@@ -8,6 +8,8 @@ or Python code in a locked-down sandbox.
 
 **Live demo:** <https://codesync-weld.vercel.app>
 
+**How it all works, and why:** [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md)
+
 The web app runs on Vercel, the collaboration server on Render and Postgres on Neon, all on free
 plans ([how it is deployed](docs/DEPLOY.md)). The server sleeps when idle, so the first connection
 can take about a minute. **Run is off in the demo** because these free plans cannot run Docker; it works
