@@ -1,5 +1,5 @@
 import { roomIdSchema } from "@codesync/shared";
-import { MESSAGE_NOTICE, textFromState } from "@codesync/shared/doc";
+import { CLOSE_REMOVED, MESSAGE_NOTICE, textFromState } from "@codesync/shared/doc";
 import { SIGNATURE_HEADER, verifyRequest } from "@codesync/shared/hmac";
 import { verifyRoomToken, type RoomTokenClaims } from "@codesync/shared/token";
 import * as encoding from "lib0/encoding";
@@ -47,7 +47,21 @@ export interface CollabServer {
 }
 
 const MAX_INTERNAL_BODY_BYTES = 16 * 1024;
-const restoreBodySchema = z.object({ version: z.number().int().positive() });
+const restoreBodySchema = z.object({ roomId: z.string(), version: z.number().int().positive() });
+const kickBodySchema = z.object({ roomId: z.string(), userId: z.string().min(1) });
+
+/**
+ * Tells the client why, then closes. Render's proxy does not pass close codes on, so the reason
+ * goes first as an ordinary message (see MESSAGE_NOTICE).
+ */
+function dropWithNotice(ws: WebSocket, code: number, reason: string) {
+  const notice = encoding.createEncoder();
+  encoding.writeVarUint(notice, MESSAGE_NOTICE);
+  encoding.writeVarUint(notice, code);
+  ws.send(encoding.toUint8Array(notice));
+  ws.close(code, reason);
+  setTimeout(() => ws.terminate(), 2000).unref();
+}
 
 export function createCollabServer(options: CollabServerOptions): CollabServer {
   const {
@@ -116,36 +130,63 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
       return json(res, 200, { status: "ok", service: "collab" });
     }
     if (req.method === "GET" && path === "/metrics") {
+      // Open in local development; otherwise only for whoever holds the internal secret.
+      if (internalSecret && !signedBy(req, "")) return json(res, 401, { error: "bad_signature" });
       return json(res, 200, metrics());
     }
-    const restore = /^\/internal\/rooms\/([^/]+)\/restore$/.exec(path);
-    if (req.method === "POST" && restore?.[1]) {
-      return handleRestore(req, res, decodeURIComponent(restore[1]));
+    const internal = /^\/internal\/rooms\/([^/]+)\/(restore|kick)$/.exec(path);
+    if (req.method === "POST" && internal?.[1]) {
+      return handleInternal(req, res, decodeURIComponent(internal[1]), internal[2] as string);
     }
     res.writeHead(404).end();
   }
 
-  /** POST /internal/rooms/:id/restore {version}: signed by the web app after its owner check. */
-  async function handleRestore(req: IncomingMessage, res: ServerResponse, roomId: string) {
+  function signedBy(req: IncomingMessage, body: string): boolean {
+    const signature = req.headers[SIGNATURE_HEADER];
+    const header = Array.isArray(signature) ? signature[0] : signature;
+    return internalSecret !== undefined && verifyRequest(body, header, internalSecret).ok;
+  }
+
+  /**
+   * POST /internal/rooms/:id/restore {roomId, version} and /kick {roomId, userId}: signed by the
+   * web app after it has checked that the caller owns the room. The body names the room too, so
+   * a signed request can't be reused on another room.
+   */
+  async function handleInternal(
+    req: IncomingMessage,
+    res: ServerResponse,
+    roomId: string,
+    action: string,
+  ) {
     if (!internalSecret) return json(res, 503, { error: "internal_api_disabled" });
     const body = await readBody(req, MAX_INTERNAL_BODY_BYTES);
     if (body === null) return json(res, 413, { error: "body_too_large" });
-    const signature = req.headers[SIGNATURE_HEADER];
-    const verified = verifyRequest(
-      body,
-      Array.isArray(signature) ? signature[0] : signature,
-      internalSecret,
-    );
-    if (!verified.ok) return json(res, 401, { error: "bad_signature", reason: verified.reason });
-
+    if (!signedBy(req, body)) return json(res, 401, { error: "bad_signature" });
     if (!roomIdSchema.safeParse(roomId).success) return json(res, 404, { error: "not_found" });
-    let parsed;
+    let data: unknown;
     try {
-      parsed = restoreBodySchema.safeParse(JSON.parse(body));
+      data = JSON.parse(body);
     } catch {
       return json(res, 400, { error: "invalid_json" });
     }
-    if (!parsed.success) return json(res, 400, { error: "invalid_body" });
+
+    if (action === "kick") {
+      const kick = kickBodySchema.safeParse(data);
+      if (!kick.success || kick.data.roomId !== roomId) {
+        return json(res, 400, { error: "invalid_body" });
+      }
+      const room = rooms.get(roomId);
+      for (const ws of room?.socketsOf(kick.data.userId) ?? []) {
+        room?.removeConnection(ws);
+        dropWithNotice(ws, CLOSE_REMOVED, "removed from the room");
+      }
+      return json(res, 200, { ok: true });
+    }
+
+    const parsed = restoreBodySchema.safeParse(data);
+    if (!parsed.success || parsed.data.roomId !== roomId) {
+      return json(res, 400, { error: "invalid_body" });
+    }
 
     const snapshot = await store.getSnapshot(roomId, parsed.data.version);
     if (!snapshot) return json(res, 404, { error: "version_not_found" });
@@ -232,16 +273,12 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
         room.removeConnection(ws);
         if (err instanceof LimitError) {
           console.warn(`room ${room.id}: dropping client: ${err.message}`);
-          const notice = encoding.createEncoder();
-          encoding.writeVarUint(notice, MESSAGE_NOTICE);
-          encoding.writeVarUint(notice, err.closeCode);
-          ws.send(encoding.toUint8Array(notice));
-          ws.close(err.closeCode, err.message);
+          dropWithNotice(ws, err.closeCode, err.message);
         } else {
           console.warn(`room ${room.id}: dropping client after bad message`, err);
           ws.close(1007, "bad message");
+          setTimeout(() => ws.terminate(), 2000).unref();
         }
-        setTimeout(() => ws.terminate(), 2000).unref();
       }
     });
     ws.on("close", () => {

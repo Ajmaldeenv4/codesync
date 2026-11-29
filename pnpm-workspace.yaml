@@ -13,6 +13,12 @@ catalog:
   tsx: 4.23.15
   vitest: 5.1.0
 
+# Patched versions of exact pins inside dependencies (Prisma's CLI pins effect, Monaco pins
+# DOMPurify). Remove each once the dependency itself moves past it.
+overrides:
+  effect: 3.22.5
+  dompurify: 3.4.18
+
 allowBuilds:
   "@prisma/engines": true
   esbuild: true

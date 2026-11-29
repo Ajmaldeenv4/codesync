@@ -16,6 +16,8 @@ export const MESSAGE_NOTICE = 4;
 export const CLOSE_POLICY = 1008;
 /** The document is too large: don't reconnect. (y-websocket treats 44xx codes as permanent.) */
 export const CLOSE_ROOM_FULL = 4413;
+/** The owner removed this user from the room: don't reconnect. */
+export const CLOSE_REMOVED = 4403;
 
 export const CHAT_MAX_LENGTH = 2000;
 

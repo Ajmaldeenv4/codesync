@@ -15,7 +15,8 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   const session = await auth();
   const user = session?.user;
   if (!user?.id) return null;
-  return { id: user.id, name: user.name ?? user.email ?? "Anonymous", image: user.image ?? null };
+  // Never the email: the name is shown to other people in the room.
+  return { id: user.id, name: user.name ?? "Anonymous", image: user.image ?? null };
 }
 
 /** Only same-origin relative paths are allowed as post-sign-in redirects. */

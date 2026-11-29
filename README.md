@@ -154,7 +154,7 @@ CI runs the checks, the E2E tests, the security suite, and tests of the images t
   browsers still hold them and send them again when they reconnect.
 - **Presence names are self-reported.** A modified client could show a false name on its cursor.
 - **Anyone in a room can delete anything in it,** including other people's chat messages. The owner
-  can restore code from history, but cannot remove a member.
+  can restore code from history and remove a member, who then can't rejoin through the link.
 - **Documents are limited to 1 MB.**
 - **No free host for the runner.** It needs Docker, so Run is off on the free deployment. The Fly.io
   setup is written but unproven: its nested Docker works in a privileged container, and Fly does

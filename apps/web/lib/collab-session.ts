@@ -4,6 +4,7 @@
 import {
   CHAT_MAX_LENGTH,
   CHAT_NAME_LENGTH,
+  CLOSE_REMOVED,
   CLOSE_ROOM_FULL,
   DOC_CHAT_KEY,
   DOC_TEXT_KEY,
@@ -24,7 +25,9 @@ export type ConnectionStatus =
   | "reconnecting"
   | "offline"
   /** The server refused an edit because the document is too large, and stopped syncing. */
-  | "too_large";
+  | "too_large"
+  /** The owner removed this user from the room. */
+  | "removed";
 
 export interface CollabSnapshot {
   status: ConnectionStatus;
@@ -138,10 +141,10 @@ export class CollabSession {
       if (status === "connected") everConnected = true;
       if (!refused) this.update({ status: this.describe(status, everConnected) });
     };
-    // The server closed the connection for good (CLOSE_ROOM_FULL).
-    const onRefused = () => {
+    // The server closed the connection for good (CLOSE_ROOM_FULL or CLOSE_REMOVED).
+    const onRefused = ({ code }: { code: number }) => {
       refused = true;
-      this.update({ status: "too_large" });
+      this.update({ status: code === CLOSE_REMOVED ? "removed" : "too_large" });
     };
     // Why the server is about to close the connection. It may be a while before the browser sees
     // the close itself, so act on this at once.
@@ -149,7 +152,7 @@ export class CollabSession {
     provider.messageHandlers[MESSAGE_NOTICE] = (_encoder, decoder) => {
       const code = decoding.readVarUint(decoder);
       provider.disconnect();
-      if (code === CLOSE_ROOM_FULL) onRefused();
+      if (code === CLOSE_ROOM_FULL || code === CLOSE_REMOVED) onRefused({ code });
       else retryTimer = setTimeout(() => provider.connect(), RETRY_MS);
     };
     // A dropped connection may be an expired token; fetch a fresh one before the retry.

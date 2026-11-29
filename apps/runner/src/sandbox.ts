@@ -12,8 +12,13 @@ export interface SandboxRunner {
   run(language: Language, code: string, stdin: string): Promise<RunResult>;
 }
 
+/** Every sandbox container carries this label (see buildContainerSpec). */
+const SANDBOX_LABEL = "codesync.sandbox=1";
+
 export class DockerSandbox implements SandboxRunner {
   private verified = false;
+  /** Containers of runs in progress, which cleanup() leaves alone. */
+  private readonly active = new Set<string>();
 
   constructor(
     private readonly docker: Docker,
@@ -30,6 +35,8 @@ export class DockerSandbox implements SandboxRunner {
    */
   async prepare(log: (msg: string) => void = console.log): Promise<void> {
     await this.waitForDocker();
+    const leftover = await this.cleanup();
+    if (leftover > 0) log(`removed ${leftover} sandbox container(s) left by an earlier run`);
     for (const image of new Set(Object.values(IMAGES))) {
       try {
         await this.docker.getImage(image).inspect();
@@ -46,6 +53,28 @@ export class DockerSandbox implements SandboxRunner {
     await this.verifyIsolation();
     log("sandbox limits verified");
     this.verified = true;
+  }
+
+  /**
+   * Removes sandbox containers that are not part of a run in progress. If the runner crashed
+   * mid-run, its container would otherwise keep going (a runaway program never stops on its own).
+   * Returns how many were removed.
+   */
+  async cleanup(): Promise<number> {
+    const containers = await this.docker.listContainers({
+      all: true,
+      filters: { label: [SANDBOX_LABEL] },
+    });
+    const stale = containers.filter((c) => !this.active.has(c.Id));
+    await Promise.all(
+      stale.map((c) =>
+        this.docker
+          .getContainer(c.Id)
+          .remove({ force: true })
+          .catch(() => undefined),
+      ),
+    );
+    return stale.length;
   }
 
   /** The daemon may still be starting when it shares a VM with the runner. */
@@ -82,6 +111,7 @@ export class DockerSandbox implements SandboxRunner {
     const container = await this.docker.createContainer(
       buildContainerSpec(language, code, stdin, this.limits),
     );
+    this.active.add(container.id);
     const stdout = new CappedBuffer(this.limits.outputBytes);
     const stderr = new CappedBuffer(this.limits.outputBytes);
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -140,6 +170,7 @@ export class DockerSandbox implements SandboxRunner {
     } finally {
       clearTimeout(timer);
       await container.remove({ force: true }).catch(() => undefined);
+      this.active.delete(container.id);
     }
   }
 }

@@ -71,13 +71,31 @@ export function getRoom(db: PrismaClient, id: string): Promise<RoomSummary | nul
   return db.room.findUnique({ where: { id }, select: roomSelect });
 }
 
-/** Adds the user to the room, or bumps lastSeenAt if they're already a member. */
-export async function joinRoom(db: PrismaClient, roomId: string, userId: string): Promise<void> {
+/**
+ * Adds the user to the room, or bumps lastSeenAt if they're already a member. Returns false, and
+ * does nothing, if the owner removed them.
+ */
+export async function joinRoom(db: PrismaClient, roomId: string, userId: string): Promise<boolean> {
+  const banned = await db.roomBan.findUnique({ where: { roomId_userId: { roomId, userId } } });
+  if (banned) return false;
   await db.roomMember.upsert({
     where: { roomId_userId: { roomId, userId } },
     create: { roomId, userId },
     update: { lastSeenAt: new Date() },
   });
+  return true;
+}
+
+/** Takes the user out of the room and stops them rejoining. The caller checks ownership. */
+export async function removeMember(db: PrismaClient, roomId: string, userId: string) {
+  await db.$transaction([
+    db.roomBan.upsert({
+      where: { roomId_userId: { roomId, userId } },
+      create: { roomId, userId },
+      update: {},
+    }),
+    db.roomMember.deleteMany({ where: { roomId, userId } }),
+  ]);
 }
 
 export async function isMember(db: PrismaClient, roomId: string, userId: string): Promise<boolean> {
@@ -117,11 +135,12 @@ export async function listRoomMembers(
   const rows = await db.roomMember.findMany({
     where: { roomId },
     orderBy: { joinedAt: "asc" },
-    select: { user: { select: { id: true, name: true, email: true, image: true } } },
+    select: { user: { select: { id: true, name: true, image: true } } },
   });
   return rows.map(({ user }) => ({
     id: user.id,
-    name: user.name ?? user.email ?? "Anonymous",
+    // Never the email: other members see this.
+    name: user.name ?? "Anonymous",
     image: user.image,
   }));
 }

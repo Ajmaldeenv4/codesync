@@ -51,6 +51,23 @@ test("a file over the size limit says it is not being saved", async ({ browser }
   await expect(page.getByText("Not saving")).toBeVisible();
 });
 
+test("the owner removes a member, who is disconnected and cannot rejoin", async ({ browser }) => {
+  const run = Date.now().toString(36);
+  const owner = await newUserPage(browser, `Owner ${run}`);
+  const guest = await newUserPage(browser, `Guest ${run}`);
+  await owner.getByPlaceholder("Interview prep").fill(`Remove ${run}`);
+  await owner.getByRole("button", { name: "Create room" }).click();
+  await owner.waitForURL(/\/room\/[A-Za-z0-9_-]{10}$/);
+  await guest.goto(owner.url());
+  await waitUntilConnected(guest);
+
+  owner.once("dialog", (dialog) => void dialog.accept());
+  await owner.getByRole("button", { name: `Remove Guest ${run}` }).click();
+  await expect(guest.getByTestId("connection-status")).toHaveAttribute("data-status", "removed");
+  await guest.reload();
+  await expect(guest.getByTestId("connection-status")).toHaveCount(0);
+});
+
 test("two users edit one room concurrently, converge, and see each other's cursors", async ({
   browser,
 }) => {

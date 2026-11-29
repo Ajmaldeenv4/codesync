@@ -29,8 +29,8 @@ async function Room({ params }: { params: Promise<{ id: string }> }) {
   const room = await getRoom(db, id);
   if (!room) notFound();
 
-  // Anyone signed in with the link may join; this records the membership.
-  await joinRoom(db, room.id, user.id);
+  // Anyone signed in with the link may join, unless the owner removed them.
+  if (!(await joinRoom(db, room.id, user.id))) notFound();
   const members = await listRoomMembers(db, room.id);
 
   return (

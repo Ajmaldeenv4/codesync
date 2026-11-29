@@ -118,6 +118,11 @@ export class Room {
     return this.conns.size;
   }
 
+  /** The connections of one user. */
+  socketsOf(sub: string): WebSocket[] {
+    return [...this.conns].filter(([, conn]) => conn.user.sub === sub).map(([ws]) => ws);
+  }
+
   get text(): Y.Text {
     return this.doc.getText(DOC_TEXT_KEY);
   }

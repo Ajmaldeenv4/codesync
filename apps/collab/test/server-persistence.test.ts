@@ -1,4 +1,6 @@
+import { CLOSE_REMOVED, MESSAGE_NOTICE } from "@codesync/shared/doc";
 import { signRequest, SIGNATURE_HEADER } from "@codesync/shared/hmac";
+import * as decoding from "lib0/decoding";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import * as Y from "yjs";
@@ -100,9 +102,42 @@ describe("internal restore", () => {
   }
 
   test("an unsigned or mis-signed request is rejected", async () => {
-    const body = JSON.stringify({ version: 1 });
+    const body = JSON.stringify({ roomId: "restore001", version: 1 });
     expect((await restore("restore001", body)).status).toBe(401);
     expect((await restore("restore001", body, signRequest("other", INTERNAL))).status).toBe(401);
+  });
+
+  test("a request signed for one room is refused on another", async () => {
+    const body = JSON.stringify({ roomId: "restore001", version: 1 });
+    const res = await restore("restore004", body, signRequest(body, INTERNAL));
+    expect(res.status).toBe(400);
+  });
+
+  test("metrics need a signature", async () => {
+    expect((await fetch(`${httpUrl}/metrics`)).status).toBe(401);
+    const signed = { [SIGNATURE_HEADER]: signRequest("", INTERNAL) };
+    expect((await fetch(`${httpUrl}/metrics`, { headers: signed })).status).toBe(200);
+  });
+
+  test("removing a member disconnects them for good, and only them", async () => {
+    const room = "kickroom01";
+    const ada = await client(room, "user_ada", "Ada");
+    const bob = await client(room, "user_bob", "Bob");
+    const notices: number[] = [];
+    bob.provider.messageHandlers[MESSAGE_NOTICE] = (_encoder, decoder) => {
+      notices.push(decoding.readVarUint(decoder));
+      bob.provider.disconnect();
+    };
+    const body = JSON.stringify({ roomId: room, userId: "user_bob" });
+    const res = await fetch(`${httpUrl}/internal/rooms/${room}/kick`, {
+      method: "POST",
+      headers: { [SIGNATURE_HEADER]: signRequest(body, INTERNAL) },
+      body,
+    });
+    expect(res.status).toBe(200);
+    await waitFor(() => notices.length > 0, "Bob to be told");
+    expect(notices).toEqual([CLOSE_REMOVED]);
+    expect(ada.provider.wsconnected).toBe(true);
   });
 
   test("a signed restore replaces the live text for connected clients", async () => {
@@ -116,14 +151,14 @@ describe("internal restore", () => {
     ada.text.insert(0, "new code, ");
     await waitFor(() => ada.text.toString() === "new code, old code", "merge with v1");
 
-    const body = JSON.stringify({ version: 1 });
+    const body = JSON.stringify({ roomId: room, version: 1 });
     const res = await restore(room, body, signRequest(body, INTERNAL));
     expect(res.status).toBe(200);
     await waitFor(() => ada.text.toString() === "old code", "restored text to reach the client");
   });
 
   test("an unknown version is a 404", async () => {
-    const body = JSON.stringify({ version: 99 });
+    const body = JSON.stringify({ roomId: "restore003", version: 99 });
     const res = await restore("restore003", body, signRequest(body, INTERNAL));
     expect(res.status).toBe(404);
   });

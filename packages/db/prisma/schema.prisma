@@ -25,6 +25,7 @@ model User {
   ownedRooms   Room[]
   memberships  RoomMember[]
   chatMessages ChatMessage[]
+  roomBans     RoomBan[]
 
   @@map("users")
 }
@@ -90,6 +91,7 @@ model Room {
 
   owner        User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   members      RoomMember[]
+  bans         RoomBan[]
   updates      DocUpdate[]
   snapshots    Snapshot[]
   chatMessages ChatMessage[]
@@ -110,6 +112,19 @@ model RoomMember {
   @@id([roomId, userId])
   @@index([userId, lastSeenAt])
   @@map("room_members")
+}
+
+/// People the owner removed from a room. They can't rejoin through the link.
+model RoomBan {
+  roomId    String   @map("room_id")
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([roomId, userId])
+  @@map("room_bans")
 }
 
 /// Incremental Yjs updates appended since the latest snapshot.

@@ -116,6 +116,8 @@ export function RoomView({ room, user, members, collabUrl }: RoomViewProps) {
         </main>
         <aside className="hidden w-72 shrink-0 flex-col border-l border-zinc-200 md:flex dark:border-zinc-800">
           <MemberList
+            roomId={room.id}
+            canRemove={room.isOwner}
             members={members}
             presence={snapshot.presence}
             seenUsers={snapshot.seenUsers}
@@ -173,6 +175,7 @@ const STATUS_STYLES: Record<ConnectionStatus, { label: string; dot: string }> = 
   reconnecting: { label: "Reconnecting…", dot: "bg-amber-500 animate-pulse" },
   offline: { label: "Offline: edits will sync later", dot: "bg-red-500" },
   too_large: { label: "Not saving: the file is too large. Copy your work.", dot: "bg-red-500" },
+  removed: { label: "The owner removed you from this room", dot: "bg-red-500" },
 };
 
 function StatusPill({ status }: { status: ConnectionStatus }) {
@@ -198,16 +201,33 @@ interface MemberRow {
 }
 
 function MemberList({
+  roomId,
+  canRemove,
   members,
   presence,
   seenUsers,
   selfId,
 }: {
+  roomId: string;
+  canRemove: boolean;
   members: RoomMemberSummary[];
   presence: RemotePresence[];
   seenUsers: PresenceUser[];
   selfId: string;
 }) {
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+
+  async function remove(member: MemberRow) {
+    if (!window.confirm(`Remove ${member.name}? They won't be able to rejoin with the link.`)) {
+      return;
+    }
+    const res = await fetch(`/api/rooms/${roomId}/members/${encodeURIComponent(member.id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) setRemoved((prev) => new Set(prev).add(member.id));
+    else window.alert("Couldn't remove them. Try again.");
+  }
+
   const onlineIds = new Set(presence.map((p) => p.user.id));
   const rows = new Map<string, MemberRow>();
   for (const m of members) rows.set(m.id, { ...m, online: onlineIds.has(m.id) });
@@ -223,6 +243,7 @@ function MemberList({
       });
     }
   }
+  for (const id of removed) rows.delete(id);
   const sorted = [...rows.values()].sort(
     (a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name),
   );
@@ -251,6 +272,16 @@ function MemberList({
               {m.name}
               {m.id === selfId ? " (you)" : ""}
             </span>
+            {canRemove && m.id !== selfId && (
+              <button
+                type="button"
+                onClick={() => void remove(m)}
+                aria-label={`Remove ${m.name}`}
+                className="ml-auto text-xs text-zinc-500 hover:text-red-600"
+              >
+                Remove
+              </button>
+            )}
           </li>
         ))}
       </ul>

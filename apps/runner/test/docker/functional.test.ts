@@ -1,6 +1,7 @@
 import { RUN_LIMITS } from "@codesync/shared";
 import { beforeAll, describe, expect, test } from "vitest";
 import {
+  docker,
   dockerAvailable,
   PREPARE_TIMEOUT_MS,
   RUN_TIMEOUT_MS,
@@ -77,6 +78,25 @@ describe.skipIf(!dockerAvailable)("sandbox runs real programs", () => {
     "every run's container is removed afterwards",
     async () => {
       await sandbox.run("javascript", "console.log(1)", "");
+      expect(await sandboxContainers()).toBe(0);
+    },
+    RUN_TIMEOUT_MS,
+  );
+
+  test(
+    "a container left running by a crashed runner is removed, but not a run in progress",
+    async () => {
+      // As if the runner died during a run: a sandbox container still going on its own.
+      const orphan = await docker.createContainer({
+        Image: "node:24-alpine",
+        Cmd: ["sleep", "300"],
+        Labels: { "codesync.sandbox": "1" },
+      });
+      await orphan.start();
+      const running = sandbox.run("python", "import time; time.sleep(1); print('done')", "");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(await sandbox.cleanup()).toBe(1);
+      expect((await running).stdout).toBe("done\n");
       expect(await sandboxContainers()).toBe(0);
     },
     RUN_TIMEOUT_MS,

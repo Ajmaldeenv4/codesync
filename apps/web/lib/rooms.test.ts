@@ -3,7 +3,15 @@ import { getPrisma, type PrismaClient } from "@codesync/db";
 import { roomIdSchema } from "@codesync/shared";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { createRoom, getRoom, isMember, joinRoom, listRecentRooms, listRoomMembers } from "./rooms";
+import {
+  createRoom,
+  getRoom,
+  isMember,
+  joinRoom,
+  listRecentRooms,
+  listRoomMembers,
+  removeMember,
+} from "./rooms";
 
 describe.skipIf(!process.env.DATABASE_URL)("rooms data layer", () => {
   let db: PrismaClient;
@@ -58,6 +66,16 @@ describe.skipIf(!process.env.DATABASE_URL)("rooms data layer", () => {
     } finally {
       await db.user.delete({ where: { id: user.id } });
     }
+  });
+
+  test("a removed member loses access and cannot rejoin through the link", async () => {
+    const room = await createRoom(db, ownerId, { name: "Private", language: "python" });
+    expect(await joinRoom(db, room.id, guestId)).toBe(true);
+    await removeMember(db, room.id, guestId);
+    expect(await isMember(db, room.id, guestId)).toBe(false);
+    expect(await joinRoom(db, room.id, guestId)).toBe(false);
+    expect(await isMember(db, room.id, guestId)).toBe(false);
+    expect((await listRoomMembers(db, room.id)).map((m) => m.id)).toEqual([ownerId]);
   });
 
   test("getRoom returns null for an unknown id", async () => {

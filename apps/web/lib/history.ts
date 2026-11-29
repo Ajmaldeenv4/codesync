@@ -46,31 +46,42 @@ export function collabInternalUrl(env: {
 
 export type RestoreResult = { ok: true } | { ok: false; status: number; error: string };
 
+/** Disconnects a removed member's open connections. The caller must have checked ownership. */
+export async function requestKick(roomId: string, userId: string): Promise<boolean> {
+  return postInternal(roomId, "kick", JSON.stringify({ roomId, userId }))
+    .then((res) => res.ok)
+    .catch(() => false);
+}
+
+/** A signed request to the collab server's internal API. */
+function postInternal(roomId: string, action: string, body: string): Promise<Response> {
+  const secret = process.env.COLLAB_INTERNAL_SECRET;
+  if (!secret) return Promise.reject(new Error("COLLAB_INTERNAL_SECRET is not set"));
+  const base = collabInternalUrl({
+    COLLAB_INTERNAL_URL: process.env.COLLAB_INTERNAL_URL,
+    NEXT_PUBLIC_COLLAB_URL: process.env.NEXT_PUBLIC_COLLAB_URL,
+  });
+  return fetch(`${base}/internal/rooms/${roomId}/${action}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", [SIGNATURE_HEADER]: signRequest(body, secret) },
+    body,
+    signal: AbortSignal.timeout(10_000),
+  });
+}
+
 /**
  * Asks the collab server to restore a version. It owns the live document, so the restore
  * happens there and reaches connected clients as a normal edit. The caller must have already
  * checked that the user owns the room.
  */
 export async function requestRestore(roomId: string, version: number): Promise<RestoreResult> {
-  const secret = process.env.COLLAB_INTERNAL_SECRET;
-  if (!secret) return { ok: false, status: 500, error: "server_misconfigured" };
-
-  const body = JSON.stringify({ version });
-  const base = collabInternalUrl({
-    COLLAB_INTERNAL_URL: process.env.COLLAB_INTERNAL_URL,
-    NEXT_PUBLIC_COLLAB_URL: process.env.NEXT_PUBLIC_COLLAB_URL,
-  });
+  if (!process.env.COLLAB_INTERNAL_SECRET) {
+    return { ok: false, status: 500, error: "server_misconfigured" };
+  }
+  // The room is part of what is signed, so a captured request can't be replayed on another room.
   let res: Response;
   try {
-    res = await fetch(`${base}/internal/rooms/${roomId}/restore`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        [SIGNATURE_HEADER]: signRequest(body, secret),
-      },
-      body,
-      signal: AbortSignal.timeout(10_000),
-    });
+    res = await postInternal(roomId, "restore", JSON.stringify({ roomId, version }));
   } catch {
     return { ok: false, status: 502, error: "collab_unreachable" };
   }
