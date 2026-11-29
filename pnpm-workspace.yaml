@@ -11,7 +11,7 @@ catalog:
   eslint: 9.39.5
   typescript: 6.0.3
   tsx: 4.23.15
-  vitest: 5.1.0
+  vitest: 5.1.2
 
 # Patched versions of exact pins inside dependencies (Prisma's CLI pins effect, Monaco pins
 # DOMPurify). Remove each once the dependency itself moves past it.
