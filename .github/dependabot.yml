@@ -13,6 +13,13 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # eslint-config-next's plugins don't support ESLint 10 yet (see pnpm-workspace.yaml).
+      - dependency-name: eslint
+        update-types: [version-update:semver-major]
+      # Must match the Node version the apps run on (24).
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
     groups:
       patches:
         update-types: [patch]
