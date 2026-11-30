@@ -121,16 +121,20 @@ From [load/results.md](load/results.md), which also explains how each number is 
 ran on one laptop (i7-13700HX, 16 GB, Windows 11) over loopback, so **internet latency is not
 included**.
 
+Through the **live** server on Render in Singapore, from a home connection in another country, a change sent by one
+client reached another in **43.7 ms (p50) / 46.2 ms (p95)**; 300 of 300 arrived. That figure
+includes the internet both ways.
+
 | Metric                                                 | Result       |
 | ------------------------------------------------------ | ------------ |
-| Edit in A to visible in B, p50 / p95                   | 0.9 / 1.3 ms |
+| Edit in A to visible in B, p50 / p95                   | 0.6 / 0.9 ms |
 | 200 clients in one room, lost edits                    | 0 of 39,800  |
 | 200 clients in one room, dropped connections           | 0            |
-| 200 clients, edit to visible everywhere, p50 / p95     | 3.5 / 8.7 ms |
-| `kill -9`, restart to first synced document, p50 / p95 | 700 / 724 ms |
+| 200 clients, edit to visible everywhere, p50 / p95     | 3.6 / 9.3 ms |
+| `kill -9`, restart to first synced document, p50 / p95 | 724 / 897 ms |
 | Documents intact after `kill -9`                       | 10 of 10     |
-| JavaScript run, request to result, p50 / p95           | 341 / 403 ms |
-| Python run, request to result, p50 / p95               | 368 / 549 ms |
+| JavaScript run, request to result, p50 / p95           | 319 / 366 ms |
+| Python run, request to result, p50 / p95               | 291 / 334 ms |
 | Sandbox security tests passed                          | 10 of 10     |
 
 ## Tests
