@@ -96,7 +96,7 @@ Each does a different kind of work:
    order edits arrive in.
 7. Within half a second the server writes the update to Postgres.
 
-Measured on one laptop over loopback, step 1 to step 6 takes under 1 ms (p95 0.9 ms). Through the live server over the internet it takes about 44 ms.
+Measured on one laptop over loopback, step 1 to step 6 takes under 1 ms (p95 1.0 ms). Through the live server over the internet it takes about 44 ms.
 
 ---
 
@@ -675,20 +675,23 @@ From [load/results.md](../load/results.md), produced by `pnpm load`. Everything 
 (i7-13700HX, 16 GB, Windows 11) over loopback, so **internet latency is not included**.
 
 Through the **live** server on Render in Singapore, from a home connection in another country, a change sent by one
-client reached another in **43.7 ms (p50) / 46.2 ms (p95)**; 300 of 300 arrived. That figure
+client reached another in **41.6 ms (p50) / 44.9 ms (p95)**; 500 of 500 arrived. That figure
 includes the internet both ways.
 
 | Metric                                                 | Result       |
 | ------------------------------------------------------ | ------------ |
-| Edit in one browser to visible in another, p50 / p95   | 0.6 / 0.9 ms |
+| Edit in one browser to visible in another, p50 / p95   | 0.6 / 1.0 ms |
 | 200 clients in one room: lost edits                    | 0 of 39,800  |
 | 200 clients: dropped connections                       | 0            |
-| 200 clients: edit to visible everywhere, p50 / p95     | 3.6 / 9.3 ms |
-| `kill -9`, restart to first synced document, p50 / p95 | 724 / 897 ms |
+| 200 clients: edit to visible everywhere, p50 / p95     | 3.2 / 6.5 ms |
+| `kill -9`, restart to first synced document, p50 / p95 | 543 / 564 ms |
 | Documents intact after `kill -9`                       | 10 of 10     |
-| JavaScript run, request to result, p50 / p95           | 319 / 366 ms |
-| Python run, request to result, p50 / p95               | 291 / 334 ms |
+| JavaScript run, request to result, p50 / p95           | 275 / 332 ms |
+| Python run, request to result, p50 / p95               | 260 / 278 ms |
 | Sandbox security tests passed                          | 10 of 10     |
+
+The numbers vary between runs. Over the last four runs the 200-client p95 ranged from 6.5 to 9.3 ms
+and recovery p95 from 564 to 897 ms; no run lost an edit or a document.
 
 How each is measured:
 
