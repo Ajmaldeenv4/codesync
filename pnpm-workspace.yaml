@@ -6,12 +6,12 @@ packages:
 
 # Exact versions shared by every workspace package ("catalog:" in package.json).
 catalog:
-  "@types/node": 24.19.2
+  "@types/node": 24.19.4
   # ESLint 9: eslint-config-next's react/jsx-a11y/import plugins don't support 10 yet.
   eslint: 9.39.5
   typescript: 6.0.3
   tsx: 4.23.15
-  vitest: 5.1.0
+  vitest: 5.1.2
 
 # Patched versions of exact pins inside dependencies (Prisma's CLI pins effect, Monaco pins
 # DOMPurify). Remove each once the dependency itself moves past it.
