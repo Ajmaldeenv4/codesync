@@ -12,7 +12,7 @@
     "@codesync/db": "workspace:*",
     "@codesync/shared": "workspace:*",
     "tsx": "catalog:",
-    "ws": "8.23.0",
+    "ws": "8.23.1",
     "y-websocket": "3.1.0",
     "yjs": "13.6.33"
   },
